@@ -3268,7 +3268,74 @@ static void flb_test_file_name_truncated(void)
 }
 #endif
 
+#ifdef FLB_HAVE_METRICS
+/* The counters must be available before the first event, with a value of zero */
+void flb_test_counters_start_at_zero()
+{
+    struct flb_lib_out_cb cb_data;
+    struct test_tail_ctx *ctx;
+    struct flb_input_instance *ins;
+    struct cmt_counter *counter;
+    struct cfl_list *head;
+    int ret;
+    int i;
+    int found;
+    int unused = 0;
+    double value;
+    char *names[] = {
+        "files_opened_total", "files_closed_total", "files_rotated_total",
+        "multiline_truncated_total", "long_line_truncated_total",
+        "long_line_skipped_total"
+    };
+
+    cb_data.cb = cb_count_msgpack;
+    cb_data.data = &unused;
+
+    ctx = test_tail_ctx_create(&cb_data, NULL, 0, FLB_TRUE);
+    if (!TEST_CHECK(ctx != NULL)) {
+        TEST_MSG("test_ctx_create failed");
+        exit(EXIT_FAILURE);
+    }
+
+    ret = flb_input_set(ctx->flb, ctx->i_ffd,
+                        "path", "counters_start_at_zero_no_such_file.log",
+                        NULL);
+    TEST_CHECK(ret == 0);
+
+    ret = flb_start(ctx->flb);
+    TEST_ASSERT(ret == 0);
+
+    ins = mk_list_entry_first(&ctx->flb->config->inputs,
+                              struct flb_input_instance, _head);
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        TEST_CASE(names[i]);
+        found = FLB_FALSE;
+        cfl_list_foreach(head, &ins->cmt->counters) {
+            counter = cfl_list_entry(head, struct cmt_counter, _head);
+            if (strcmp(counter->opts.name, names[i]) != 0) {
+                continue;
+            }
+            found = FLB_TRUE;
+            value = -1;
+            ret = cmt_counter_get_val(counter, 1,
+                                      (char *[]) {(char *) flb_input_name(ins)},
+                                      &value);
+            if (!TEST_CHECK(ret == 0 && value == 0)) {
+                TEST_MSG("ret: %d value: %.0f", ret, value);
+            }
+        }
+        TEST_CHECK(found == FLB_TRUE);
+    }
+
+    test_tail_ctx_destroy(ctx);
+}
+#endif
+
 TEST_LIST = {
+#ifdef FLB_HAVE_METRICS
+    {"counters_start_at_zero", flb_test_counters_start_at_zero},
+#endif
 #ifdef __linux__
     {"file_name_truncated", flb_test_file_name_truncated},
 #endif
