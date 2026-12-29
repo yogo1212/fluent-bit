@@ -537,6 +537,14 @@ struct flb_tail_config *flb_tail_config_create(struct flb_input_instance *ins,
                                "Total number of skipped occurences for long lines",
                                1, (char *[]) {"name"});
 
+    if (!ctx->cmt_files_opened || !ctx->cmt_files_closed || !ctx->cmt_files_rotated ||
+        !ctx->cmt_multiline_truncated || !ctx->cmt_long_line_truncated ||
+        !ctx->cmt_long_line_skipped) {
+        flb_plg_error(ctx->ins, "could not create metrics");
+        flb_tail_config_destroy(ctx);
+        return NULL;
+    }
+
     /* OLD metrics */
     flb_metrics_add(FLB_TAIL_METRIC_F_OPENED,
                     "files_opened", ctx->ins->metrics);
