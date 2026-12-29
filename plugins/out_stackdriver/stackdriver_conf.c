@@ -644,6 +644,13 @@ struct flb_stackdriver *flb_stackdriver_conf_create(struct flb_output_instance *
                                                           buckets,
                                                           1, (char *[]) {"name"});
 
+    if (!ctx->cmt_successful_requests || !ctx->cmt_failed_requests ||
+        !ctx->cmt_requests_total || !ctx->cmt_proc_records_total ||
+        !ctx->cmt_retried_records_total || !ctx->cmt_write_entries_latency) {
+        flb_plg_error(ctx->ins, "could not create metrics");
+        flb_stackdriver_conf_destroy(ctx);
+        return NULL;
+    }
 
     /* OLD api */
     flb_metrics_add(FLB_STACKDRIVER_SUCCESSFUL_REQUESTS,
