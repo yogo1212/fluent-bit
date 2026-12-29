@@ -6868,8 +6868,75 @@ static void flb_test_auth_upstream_workers(void)
     }
 }
 
+#ifdef FLB_HAVE_METRICS
+/* The counter must be available before the first event, with a value of zero */
+static void check_counter_is_zero(struct cmt *cmt, const char *instance, char *name)
+{
+    int ret;
+    int found = FLB_FALSE;
+    double value = -1;
+    struct cfl_list *head;
+    struct cmt_counter *counter;
+
+    TEST_CASE(name);
+    cfl_list_foreach(head, &cmt->counters) {
+        counter = cfl_list_entry(head, struct cmt_counter, _head);
+        if (strcmp(counter->opts.name, name) != 0) {
+            continue;
+        }
+        found = FLB_TRUE;
+        ret = cmt_counter_get_val(counter, 1, (char *[]) {(char *) instance}, &value);
+        if (!TEST_CHECK(ret == 0 && value == 0)) {
+            TEST_MSG("ret: %d value: %.0f", ret, value);
+        }
+    }
+    TEST_CHECK(found == FLB_TRUE);
+}
+
+void flb_test_counters_start_at_zero()
+{
+    int ret;
+    flb_ctx_t *ctx;
+    int in_ffd;
+    int out_ffd;
+    struct flb_output_instance *ins;
+
+    ctx = flb_create();
+    flb_service_set(ctx, "flush", "0.2", "grace", "1", NULL);
+
+    in_ffd = flb_input(ctx, (char *) "lib", NULL);
+    flb_input_set(ctx, in_ffd, "tag", "test", NULL);
+
+    out_ffd = flb_output(ctx, (char *) "stackdriver", NULL);
+    flb_output_set(ctx, out_ffd,
+                   "match", "test",
+                   "google_service_credentials", SERVICE_CREDENTIALS,
+                   "resource", "global",
+                   NULL);
+
+    /* Enable test mode */
+    ret = flb_output_set_test(ctx, out_ffd, "formatter",
+                              cb_check_global_resource,
+                              NULL, NULL);
+    TEST_CHECK(ret == 0);
+
+    ret = flb_start(ctx);
+    TEST_ASSERT(ret == 0);
+
+    ins = mk_list_entry_first(&ctx->config->outputs, struct flb_output_instance, _head);
+    check_counter_is_zero(ins->cmt, flb_output_name(ins), "successful_requests");
+    check_counter_is_zero(ins->cmt, flb_output_name(ins), "failed_requests");
+
+    flb_stop(ctx);
+    flb_destroy(ctx);
+}
+#endif
+
 /* Test list */
 TEST_LIST = {
+#ifdef FLB_HAVE_METRICS
+    {"counters_start_at_zero", flb_test_counters_start_at_zero},
+#endif
     {"auth_upstream_workers", flb_test_auth_upstream_workers},
     {"severity_multi_entries", flb_test_multi_entries_severity },
     {"resource_global", flb_test_resource_global },
