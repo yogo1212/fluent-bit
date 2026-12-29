@@ -96,6 +96,10 @@ struct flb_tail_config *flb_tail_config_create(struct flb_input_instance *ins,
     long nsec;
     const char *tmp;
     struct flb_tail_config *ctx;
+#ifdef FLB_HAVE_METRICS
+    uint64_t ts;
+    char *name;
+#endif
 
     ctx = flb_calloc(1, sizeof(struct flb_tail_config));
     if (!ctx) {
@@ -544,6 +548,16 @@ struct flb_tail_config *flb_tail_config_create(struct flb_input_instance *ins,
         flb_tail_config_destroy(ctx);
         return NULL;
     }
+
+    /* Export the counters from the start, not only after the first event */
+    ts = cfl_time_now();
+    name = (char *) flb_input_name(ins);
+    cmt_counter_set(ctx->cmt_files_opened, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_files_closed, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_files_rotated, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_multiline_truncated, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_long_line_truncated, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_long_line_skipped, ts, 0, 1, (char *[]) {name});
 
     /* OLD metrics */
     flb_metrics_add(FLB_TAIL_METRIC_F_OPENED,
