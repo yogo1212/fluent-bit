@@ -296,6 +296,10 @@ struct flb_stackdriver *flb_stackdriver_conf_create(struct flb_output_instance *
     struct flb_stackdriver *ctx;
     size_t http_request_key_size;
     struct cmt_histogram_buckets *buckets;
+#ifdef FLB_HAVE_METRICS
+    uint64_t ts;
+    char *name;
+#endif
     flb_sds_t cloud_logging_base_url_str;
     flb_sds_t tmp_sds;
     size_t cloud_logging_base_url_size, cloud_logging_write_url_size;
@@ -651,6 +655,15 @@ struct flb_stackdriver *flb_stackdriver_conf_create(struct flb_output_instance *
         flb_stackdriver_conf_destroy(ctx);
         return NULL;
     }
+
+    /*
+     * Export the counters from the start, not only after the first request. The
+     * others have labels which are only known once there is a response.
+     */
+    ts = cfl_time_now();
+    name = (char *) flb_output_name(ins);
+    cmt_counter_set(ctx->cmt_successful_requests, ts, 0, 1, (char *[]) {name});
+    cmt_counter_set(ctx->cmt_failed_requests, ts, 0, 1, (char *[]) {name});
 
     /* OLD api */
     flb_metrics_add(FLB_STACKDRIVER_SUCCESSFUL_REQUESTS,
