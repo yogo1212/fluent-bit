@@ -503,6 +503,9 @@ static int cb_ml_init(struct flb_filter_instance *ins,
             return -1;
         }
 
+        cmt_counter_set(ctx->cmt_emitted, cfl_time_now(), 0,
+                        1, (char *[]) {(char *) flb_filter_name(ins)});
+
         /* OLD api */
         flb_metrics_add(FLB_MULTILINE_METRIC_EMITTED,
                         "emit_records", ctx->ins->metrics);
@@ -521,6 +524,9 @@ static int cb_ml_init(struct flb_filter_instance *ins,
 
             return -1;
         }
+
+        cmt_counter_set(ctx->cmt_truncated, cfl_time_now(), 0,
+                        1, (char *[]) {(char *) flb_filter_name(ins)});
 
         /* OLD api */
         flb_metrics_add(FLB_MULTILINE_METRIC_TRUNCATED,
