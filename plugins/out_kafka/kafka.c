@@ -109,6 +109,9 @@ static int cb_kafka_init(struct flb_output_instance *ins,
                          void *data)
 {
     struct flb_out_kafka *ctx;
+#if defined(FLB_HAVE_METRICS) && defined(FLB_HAVE_KAFKA_SCHEMA_REGISTRY)
+    char *format = NULL;
+#endif
 
     /* Configuration */
     ctx = flb_out_kafka_create(ins, config);
@@ -126,6 +129,22 @@ static int cb_kafka_init(struct flb_output_instance *ins,
         flb_out_kafka_destroy(ctx);
         return -1;
     }
+
+#ifdef FLB_HAVE_KAFKA_SCHEMA_REGISTRY
+    /* Export the counter from the start, for the formats that can reject records */
+    if (ctx->format == FLB_KAFKA_FMT_PROTOBUF) {
+        format = "protobuf";
+    }
+#ifdef FLB_HAVE_AVRO_ENCODER
+    else if (ctx->format == FLB_KAFKA_FMT_AVRO) {
+        format = "avro";
+    }
+#endif
+    if (format != NULL) {
+        cmt_counter_set(ctx->cmt_rejected_records, cfl_time_now(), 0, 2,
+                        (char *[]) {(char *) flb_output_name(ins), format});
+    }
+#endif
 #endif
 
     /* Set global context */
