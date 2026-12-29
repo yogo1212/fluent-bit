@@ -334,26 +334,33 @@ def test_registry_rejection_preserves_later_records_and_metrics(tmp_path, encodi
         invalid.append({})
     service.start()
     try:
+        def rejection_metric(expected):
+            """Wait for the cmetrics rejection counter to export the expected value."""
+            response = requests.get(
+                f"http://127.0.0.1:{service.flb.http_monitoring_port}/api/v2/metrics/prometheus",
+                timeout=10)
+            response.raise_for_status()
+            lines = [line for line in response.text.splitlines()
+                     if line.startswith("fluentbit_kafka_rejected_records_total{")]
+            return lines if lines and float(lines[0].split()[-1]) == expected else None
+
+        # The counter is exported before anything has been rejected.
+        lines = service.service.wait_for_condition(lambda: rejection_metric(0), timeout=15,
+                                                   description="Kafka rejection metric at zero")
+        assert len(lines) == 1
+        assert f'format="{encoding}"' in lines[0]
+
         _post_records(service, invalid + [{"message": "valid"}])
         messages = service.wait_for_messages(1, timeout=30)
         assert len(messages) == 1
         payload = b"\x0avalid" if encoding == "avro" else b"\x00\x0a\x05valid"
         assert messages[0]["value"] == bytes([0, 0, 0, 0, 42]) + payload
 
-        def rejection_metric():
-            """Wait for the cmetrics rejection counter to be exported."""
-            response = requests.get(
-                f"http://127.0.0.1:{service.flb.http_monitoring_port}/api/v2/metrics/prometheus",
-                timeout=10)
-            response.raise_for_status()
-            return [line for line in response.text.splitlines()
-                    if line.startswith("fluentbit_kafka_rejected_records_total{")]
-
-        lines = service.service.wait_for_condition(rejection_metric, timeout=15,
+        lines = service.service.wait_for_condition(lambda: rejection_metric(len(invalid)),
+                                                   timeout=15,
                                                    description="Kafka rejection metric")
         assert len(lines) == 1
         assert f'format="{encoding}"' in lines[0]
-        assert float(lines[0].split()[-1]) == len(invalid)
     finally:
         service.stop()
 
