@@ -1692,7 +1692,77 @@ static void flb_test_ml_buffered_16_streams_pausing()
 
 
 
+#ifdef FLB_HAVE_METRICS
+/* The counter must be available before the first event, with a value of zero */
+static void check_counter_is_zero(struct cmt *cmt, const char *instance, char *name)
+{
+    int ret;
+    int found = FLB_FALSE;
+    double value = -1;
+    struct cfl_list *head;
+    struct cmt_counter *counter;
+
+    TEST_CASE(name);
+    cfl_list_foreach(head, &cmt->counters) {
+        counter = cfl_list_entry(head, struct cmt_counter, _head);
+        if (strcmp(counter->opts.name, name) != 0) {
+            continue;
+        }
+        found = FLB_TRUE;
+        ret = cmt_counter_get_val(counter, 1, (char *[]) {(char *) instance}, &value);
+        if (!TEST_CHECK(ret == 0 && value == 0)) {
+            TEST_MSG("ret: %d value: %.0f", ret, value);
+        }
+    }
+    TEST_CHECK(found == FLB_TRUE);
+}
+
+static void flb_test_counters_start_at_zero()
+{
+    int ret;
+    int i;
+    char *buffer[] = {"on", "off"};
+    struct flb_lib_out_cb cb_data;
+    struct filter_test *ctx;
+    struct filter_test_result expected = { 0 };
+    struct flb_filter_instance *ins;
+
+    cb_data.cb = cb_check_result;
+    cb_data.data = (void *) &expected;
+
+    for (i = 0; i < 2; i++) {
+        ctx = filter_test_create((void *) &cb_data);
+        if (!ctx) {
+            exit(EXIT_FAILURE);
+        }
+
+        ret = flb_filter_set(ctx->flb, ctx->f_ffd,
+                             "multiline.key_content", "log",
+                             "multiline.parser", "go",
+                             "buffer", buffer[i],
+                             NULL);
+        TEST_CHECK(ret == 0);
+
+        ret = flb_start(ctx->flb);
+        TEST_ASSERT(ret == 0);
+
+        ins = mk_list_entry_first(&ctx->flb->config->filters,
+                                  struct flb_filter_instance, _head);
+        check_counter_is_zero(ins->cmt, flb_filter_name(ins), "emit_truncated_total");
+        /* only registered in buffered mode */
+        if (i == 0) {
+            check_counter_is_zero(ins->cmt, flb_filter_name(ins), "emit_records_total");
+        }
+
+        filter_test_destroy(ctx);
+    }
+}
+#endif
+
 TEST_LIST = {
+#ifdef FLB_HAVE_METRICS
+    {"counters_start_at_zero", flb_test_counters_start_at_zero},
+#endif
     {"ml_buffered_two_streams" , flb_test_ml_buffered_two_streams},
     {"ml_buffered_16_streams" , flb_test_ml_buffered_16_streams},
 
